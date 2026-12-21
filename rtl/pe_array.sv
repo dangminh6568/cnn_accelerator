@@ -15,7 +15,7 @@ module pe_array #(
     output logic                            valid_out
 );
 
-    
+
     logic valid_out_mat [CIN_TILE-1:0][COUT_TILE-1:0];
 
     genvar i, j;
@@ -30,7 +30,7 @@ module pe_array #(
                     .rst_n     (rst_n),
                     .valid_in  (valid_in),
                     .weight_in (weight_in[i][j]),
-                    .data_in   (act_in[i]),        
+                    .act_in   (act_in[i]),
                     .data_out  (product_out[i][j]),
                     .valid_out (valid_out_mat[i][j])
                 );
@@ -38,7 +38,7 @@ module pe_array #(
         end
     endgenerate
 
-  
+
     assign valid_out = valid_out_mat[0][0];
 
 endmodule

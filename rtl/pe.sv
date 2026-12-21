@@ -7,7 +7,7 @@ module pe #(
 
     input  logic                            valid_in,
     input  logic signed [DATA_WIDTH-1:0]    weight_in,
-    input  logic signed [DATA_WIDTH-1:0]    data_in,
+    input  logic signed [DATA_WIDTH-1:0]    act_in,
 
     output logic signed [RESULT_WIDTH-1:0]  data_out,
     output logic                            valid_out
@@ -21,7 +21,7 @@ module pe #(
             valid_out <= 1'b0;
         end else begin
             if (valid_in) begin
-                result <= weight_in * data_in;
+                result <= weight_in * act_in;
             end 
             
             valid_out <= valid_in;

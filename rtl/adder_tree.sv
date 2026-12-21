@@ -7,11 +7,11 @@ module adder_tree #(
     input logic  clk,
     input logic  rst_n,
 
-    input logic  valid_in,
+    input logic  pe_valid_in,
     input logic  signed [RESULT_WIDTH-1:0]  pe_in [CIN_TILE-1:0][COUT_TILE-1:0],
 
     output logic signed [ADDER_WIDTH-1:0]  tree_out [COUT_TILE-1:0],
-    output logic valid_out
+    output logic tree_out_valid
 );
 
 
@@ -26,14 +26,14 @@ always_ff @(posedge clk or negedge rst_n) begin
     if(!rst_n)begin
         valid_stg1 <= 0;
         valid_stg2 <= 0;
-        valid_out  <= 0;
+        tree_out_valid  <= 0;
         for (int j = 0; j < COUT_TILE; j++) begin
             for (int i = 0; i < 4; i++) stg1_sum[i][j] <= '0;
             for (int i = 0; i < 2; i++) stg2_sum[i][j] <= '0;
             tree_out[j] <= '0;
         end
     end else begin
-        if(valid_in)begin
+        if(pe_valid_in)begin
             for(int j=0; j < COUT_TILE; j++)begin
                 stg1_sum [0][j] <= pe_in [0][j] + pe_in [1][j];
                 stg1_sum [1][j] <= pe_in [2][j] + pe_in [3][j];
@@ -41,7 +41,7 @@ always_ff @(posedge clk or negedge rst_n) begin
                 stg1_sum [3][j] <= pe_in [6][j] + pe_in [7][j];
             end   
         end
-        valid_stg1 <= valid_in;  
+        valid_stg1 <= pe_valid_in;  
 
         if(valid_stg1)begin
             for(int j=0; j < COUT_TILE; j++)begin
@@ -56,13 +56,8 @@ always_ff @(posedge clk or negedge rst_n) begin
                 tree_out[j] <= stg2_sum [0][j] + stg2_sum [1][j];
             end
         end
-        valid_out <= valid_stg2;
+        tree_out_valid <= valid_stg2;
     end 
 end
-
-
-
-
-
 
 endmodule
