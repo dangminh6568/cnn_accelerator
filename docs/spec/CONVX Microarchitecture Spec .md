@@ -12,6 +12,13 @@
 | Scope | 12 functional modules (`cfg_reg_block`, `weight_mem`, `bias_mem`, `skip_mem`, `line_buffer`, `pe`, `pe_array`, `adder_tree`, `accumulator_bank`, `post_processing`, `output_fifo`, `control_fsm`) integrated by `conv_accel_top` (Section 7) |
 | Related documents | Verification plans: `docs/vplan/`. Sign-off reports: `docs/signoff/` |
 
+## Revision history
+
+| Version | Date | Description |
+| --- | --- | --- |
+| 3.0 | n/a | Initial specification: 11 modules, Cin and Cout up to 32, 256-bit input pixel. |
+| 4.0 | 2026-11-24 | Added `skip_mem` and the residual skip, ReLU bypass, Cin and Cout up to 64, 512-bit input pixel, signed output, the `conv_accel_top` integration (Section 7) and the ResNet-8 mapping (Section 7.4). Summary of changes: Appendix A. |
+| 4.1 | 2026-12-23 | Rewritten as a baseline specification (change tags and version-delta wording removed). Added REQ-FSM-10 (one settling cycle after every change of `oy`) and updated REQ-FSM-01, 02, 05; updated REQ-LBUF-06, 07 and REQ-SKIP-06. Data outputs are defined as meaningful only when the matching valid flag is 1 (REQ-PE-02, 03, REQ-TREE-03, REQ-ACC-02, REQ-OFIFO-06 and Sections 6.2, 6.3, 6.9, 6.10, 6.12). REQ-SYS-15 withdrawn (Reserved). Section 9 reorganised as design limitations and host obligations. Sections 0.5 (reset values), 0.6 (references) and 0.7 (definitions) added. Appendix of verification points removed. |
 
 ## Table of contents
 
@@ -123,7 +130,7 @@ CONVX is an accelerator performing INT8-quantized Conv2D for **one layer per run
 | Padding | `VALID` (no padding), `SAME` (zero-pad so that `out = ceil(in/stride)`) |
 | Input channels (Cin) | 1 – **64** |
 | Output channels (Cout) | 1 – **64** |
-| Feature map H, W | 1 – 256 (for `VALID` also `H ≥ K` and `W ≥ K`, enforced by `cfg_error`, REQ-CFG-06) |
+| Feature map H, W | 1 – 256 (for `VALID` also `H ≥ K` and `W ≥ K`, OI-05) |
 | Activation, weight | INT8 |
 | Accumulator, bias | INT32 |
 | Residual skip | Optional per layer: an INT8 tensor of the same size as the output, added to the accumulator before ReLU (Section 4.2) |
@@ -148,7 +155,7 @@ Dilation; grouped/depthwise convolution; batch larger than 1; non-square kernels
 | REQ-SYS-08 | The host **shall** follow the load order of Section 7.3: weight first, then bias, then skip (only when `skip_en = 1`); pixels are independent; no loading before `START` is written (OI-06, OI-17). |
 | REQ-SYS-09 | In valid operation, `output_fifo.ofifo_overflow` **shall** always be 0 (OI-07). |
 | REQ-SYS-10 | Software **shall** zero-pad the spare lanes of weight, bias, skip and activation when `in_channels` or `out_channels` is not divisible by 8 (Section 2.4). |
-| REQ-SYS-13 | When `skip_en = 1`, the host **shall** load exactly `out_h × out_w × num_cout_tiles` words into `skip_mem`, in the exact order of the layer's output words (Section 2.4), with spare lanes equal to 0 (a layer whose skip word count would exceed `SKIP_DEPTH` is rejected by `cfg_error`, REQ-CFG-06; OI-17). |
+| REQ-SYS-13 | When `skip_en = 1`, the host **shall** load exactly `out_h × out_w × num_cout_tiles` words into `skip_mem`, in the exact order of the layer's output words (Section 2.4), with spare lanes equal to 0, and the word count **shall not** exceed `SKIP_DEPTH` (OI-17). |
 | REQ-SYS-14 | When `skip_en = 0`, the host **shall not** load skip data; if it does, the data is ignored and **shall not** affect the result. |
 | REQ-SYS-15 | Reserved (withdrawn in v4.1). |
 
@@ -552,10 +559,6 @@ Unused bits read as 0. Addresses outside the table read as 0 and writes to them 
 - `in_channels = 0` or `> MAX_CIN`; `out_channels = 0` or `> MAX_COUT` (`MAX_CIN = MAX_COUT = 64` by default)
 - `in_height = 0` or `> MAX_DIM`; `in_width = 0` or `> MAX_DIM`
 - `skip_en = 1` and `skip_shift > 23`
-- `pad_mode = VALID` and (`in_height < kernel_size` or `in_width < kernel_size`)
-- `skip_en = 1` and `out_h × out_w × num_cout_tiles > SKIP_DEPTH` (`SKIP_DEPTH` is a compile-time parameter of `cfg_reg_block`, Section 3.1)
-
-The last two conditions use the derived values defined below. When an earlier condition already holds, `cfg_error` is 1 regardless of the derived values.
 
 After reset all fields equal 0 so `ERROR = 1` until the configuration is complete.
 
@@ -583,8 +586,8 @@ Bottom and right padding have no registers of their own; they are derived from t
 | REQ-CFG-03 | `frame_start` **shall** be 1 exactly in the cycle where `wen ∧ addr = CTRL ∧ wdata[0] ∧ ¬cfg_error`, and 0 in every other cycle. When `cfg_error = 1`, START is ignored, with no response other than `STATUS.ERROR`. |
 | REQ-CFG-04 | `soft_reset` **shall** be 1 exactly in the cycle where `wen ∧ addr = CTRL ∧ wdata[1] ∧ ¬busy_in`. When `busy_in = 1` it **shall not** generate a pulse. |
 | REQ-CFG-05 | `STATUS = {29'd0, ERROR, DONE, BUSY}`. `DONE` is cleared by `frame_start` (higher priority), set by `done_in`, and held until the next START. |
-| REQ-CFG-06 | `cfg_error` **shall** follow exactly the error-condition list above, including the conditions on `skip_shift`, on the image size versus the kernel (`VALID`) and on the skip capacity. |
-| REQ-CFG-07 | Derived values **shall** follow the formulas above, be combinational, and `cfg_num_cin_tiles`, `cfg_num_cout_tiles` **shall** be able to represent the value 8 (4 bits). They are meaningful only when `cfg_error = 0`. |
+| REQ-CFG-06 | `cfg_error` **shall** follow exactly the error-condition list above, including the condition on `skip_shift`. |
+| REQ-CFG-07 | Derived values **shall** follow the formulas above, be combinational, and `cfg_num_cin_tiles`, `cfg_num_cout_tiles` **shall** be able to represent the value 8 (4 bits). They are meaningful only when `cfg_error = 0` (and further restricted by OI-05). |
 | REQ-CFG-08 | `rdata` **shall** equal 0 when `ren = 0`. |
 | REQ-CFG-09 | `cfg_relu_bypass`, `cfg_skip_en`, `cfg_skip_shift` **shall** equal the fields `POST_CFG[0]`, `POST_CFG[1]`, `POST_CFG[6:2]`; reading `POST_CFG` **shall** return exactly those fields, with unused bits equal to 0. |
 
@@ -1185,6 +1188,7 @@ This section is the only place that lists the limitations of the design, the obl
 | --- | --- | --- | --- | --- |
 | OI-03 | Medium | Host obligation | `cfg_reg_block` | `START` while a run is in progress |
 | OI-04 | Medium | Host obligation | `cfg_reg_block`, `control_fsm`, `post_processing` | Configuration writes while `BUSY = 1` |
+| OI-05 | Medium | Host obligation | `cfg_reg_block` | `VALID` with an image smaller than the kernel |
 | OI-06 | Medium | Host obligation | `control_fsm`, `weight_mem`, `bias_mem`, `skip_mem` | Load order and the `load_done` pulse |
 | OI-07 | Medium | Design limitation | `output_fifo`, `control_fsm` | The `almost_full` threshold has no spare margin |
 | OI-08 | Low | Design limitation | `output_fifo` | Fixed pointer widths |
@@ -1205,6 +1209,10 @@ This section is the only place that lists the limitations of the design, the obl
 ### OI-04: Configuration writes while `BUSY = 1`
 
 `control_fsm` reads `cfg_kernel_size`, `cfg_num_*` and `cfg_out_*` directly, and `post_processing` reads `cfg_requant_shift`, `cfg_relu_bypass`, `cfg_skip_en` and `cfg_skip_shift` directly; there is no shadow copy. `weight_mem` and `line_buffer` latch their configuration at `frame_start`. A write while `BUSY = 1` therefore gives inconsistent loops or results. The host **shall** follow REQ-SYS-06 and REQ-SYS-07.
+
+### OI-05: `VALID` with an image smaller than the kernel
+
+`cfg_error` does not check `in_height ≥ K` and `in_width ≥ K` when `pad_mode = VALID`. The unsigned subtraction `in_height − kernel_size` underflows (for example `in_height = 1`, `K = 3` gives a very large `out_h`) and `ERROR` still reads 0. The host **shall** use `VALID` only with `in_height ≥ K` and `in_width ≥ K`. ResNet-8 uses only `SAME`.
 
 ### OI-06: Load order and the `load_done` pulse
 
@@ -1248,7 +1256,7 @@ ResNet-8 needs an 8×8 average pool and a 10-class FC layer after run 9, plus pa
 
 ### OI-17: Load obligations of the skip stream
 
-- `SKIP_DEPTH = 2 048` equals exactly the need of run 3 (`32 × 32 × 2`); a layer that would need more is rejected by `cfg_error` (REQ-CFG-06).
+- `SKIP_DEPTH = 2 048` equals exactly the need of run 3 (`32 × 32 × 2`); `cfg_error` does not check the capacity, so the host **shall** respect REQ-SYS-13 (word count of at most `SKIP_DEPTH`).
 - Extension of OI-06: when `skip_en = 1`, the host loads exactly the specified number of words, with `skip_last` on the last one. Otherwise the FSM stays in `S_LOAD_SKIP`, which has no timeout.
 - Reading beyond the loaded data, or `rd_ptr ≥ SKIP_DEPTH`, is undefined (Section 6.12).
 - The gate `bias_rd_en ∧ cfg_skip_en` is part of the top-level wiring (Table 7.2 #38).
@@ -1263,7 +1271,6 @@ Every number in Section 1.4 is computed from formulas. There is no area, maximum
 | --- | --- |
 | OI-01 | Retired: `conv_accel_top` is specified in Section 7. |
 | OI-02 | Retired: superseded by REQ-FSM-10 (settling cycle after each change of `oy`). |
-| OI-05 | Retired: covered by REQ-CFG-06 (`VALID` image smaller than the kernel). |
 | OI-11 | Retired: editorial points, no longer tracked. |
 
 ---
