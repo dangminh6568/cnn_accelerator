@@ -14,7 +14,7 @@ It is a personal learning and portfolio project in RTL design and design verific
 
 | Item | State |
 | --- | --- |
-| Spec | CONVX Microarchitecture Spec **v4.0** (`docs/spec/`) |
+| Spec | CONVX Microarchitecture Spec **v4.1** (`docs/spec/`) |
 | RTL | 12 modules + `conv_accel_top`, SystemVerilog |
 | Module verification | 12 of 12 modules signed off (see [Verification results](#verification-results)) |
 | System verification | `conv_accel_top` signed off; bit-exact against the golden model on all 9 ResNet-8 layers |
