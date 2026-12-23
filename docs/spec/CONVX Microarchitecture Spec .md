@@ -12,13 +12,6 @@
 | Scope | 12 functional modules (`cfg_reg_block`, `weight_mem`, `bias_mem`, `skip_mem`, `line_buffer`, `pe`, `pe_array`, `adder_tree`, `accumulator_bank`, `post_processing`, `output_fifo`, `control_fsm`) integrated by `conv_accel_top` (Section 7) |
 | Related documents | Verification plans: `docs/vplan/`. Sign-off reports: `docs/signoff/` |
 
-## Revision history
-
-| Version | Date | Description |
-| --- | --- | --- |
-| 3.0 | n/a | Initial specification: 11 modules, Cin and Cout up to 32, 256-bit input pixel. |
-| 4.0 | 2026-11-24 | Added `skip_mem` and the residual skip, ReLU bypass, Cin and Cout up to 64, 512-bit input pixel, signed output, the `conv_accel_top` integration (Section 7) and the ResNet-8 mapping (Section 7.4). Summary of changes: Appendix A. |
-| 4.1 | 2026-12-23 | Rewritten as a baseline specification (change tags and version-delta wording removed). Added REQ-FSM-10 (one settling cycle after every change of `oy`) and updated REQ-FSM-01, 02, 05; updated REQ-LBUF-06, 07 and REQ-SKIP-06; REQ-CFG-06 and 07 now include two further configuration errors (`VALID` image smaller than the kernel, skip capacity). Data outputs are defined as meaningful only when the matching valid flag is 1 (REQ-PE-02, 03, REQ-TREE-03, REQ-ACC-02, REQ-OFIFO-06 and Sections 6.2, 6.3, 6.9, 6.10, 6.12). REQ-SYS-15 withdrawn (Reserved). Section 9 reorganised as design limitations and host obligations. Sections 0.5 (reset values), 0.6 (references) and 0.7 (definitions) added. Appendix of verification points removed. |
 
 ## Table of contents
 
